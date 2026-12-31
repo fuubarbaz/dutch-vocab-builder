@@ -47,26 +47,27 @@ public class DutchVocabAIModule: Module {
       return accumulated
     }
 
-    AsyncFunction("generateSmallTalkStreamAsync") { (topic: String, turnCount: Int) -> Void in
+    AsyncFunction("generateSmallTalkStreamAsync") { (topic: String, turnCount: Int) -> String in
       let turns = max(4, min(turnCount, 10))
       let userPrompt = "Generate a \(turns)-turn Dutch conversation about: \(topic)"
       var accumulated = ""
+      var lastEmit = Date.distantPast
       try await self.runner.generateStream(prompt: userPrompt, system: Self.smallTalkSystemPrompt) { chunk in
         accumulated += chunk
-        self.sendEvent("onSmallTalkChunk", ["text": accumulated, "done": false])
+        // Throttled: an event per token, each carrying the whole text so far,
+        // can swamp the JS thread on a phone.
+        if Date().timeIntervalSince(lastEmit) >= 0.15 {
+          lastEmit = Date()
+          self.sendEvent("onSmallTalkChunk", ["text": accumulated, "done": false])
+        }
       }
-      self.sendEvent("onSmallTalkChunk", ["text": accumulated, "done": true])
+      // Returned, not just emitted, so the last turn can't be lost with a late event.
+      return accumulated
     }
 
-    // ── Roleplay ────────────────────────────────────────────────────────────
-    //
-    // Unlike every other function here, roleplay is *stateful*: the LiteRT-LM
-    // conversation is kept alive between calls so the model sees the whole scene
-    // without us re-sending the transcript each turn. The engine supports one
-    // live session at a time, so starting a roleplay evicts any previous
-    // conversation and any other generation evicts the roleplay — the session id
-    // lets JS detect that and offer to restart rather than silently losing the
-    // thread.
+    Function("cancelStream") {
+      self.runner.cancelStream()
+    }
 
     AsyncFunction("startRoleplaySessionAsync") { (scenario: String, character: String, level: String) -> String in
       let system = Self.roleplaySystemPrompt(scenario: scenario, character: character, level: level)
@@ -92,6 +93,11 @@ public class DutchVocabAIModule: Module {
     /// that is intentional and why review happens at the end of a scene rather than
     /// per turn: the engine holds one conversation, so correcting mid-scene would
     /// destroy the scene being corrected.
+    /// "gpu" / "cpu" description of the loaded engine, or nil before the first load.
+    AsyncFunction("getBackendInfoAsync") { () -> String? in
+      return self.runner.backendInfo
+    }
+
     AsyncFunction("isVisionAvailableAsync") { () -> Bool in
       return self.runner.visionAvailable
     }
@@ -410,6 +416,14 @@ final class GemmaRunner: NSObject {
   /// delete to the start of the next request, on our own thread.
   private var activeConversation: Conversation?
 
+  /// The conversation currently streaming, and a counter bumped by every cancel so
+  /// that a request still loading or queued knows it has been abandoned.
+  private var streamingConversation: Conversation?
+  private var cancelEpoch = 0
+
+  /// Upper bound on one streamed answer, so a looping model can't run forever.
+  private static let streamTimeout: TimeInterval = 180
+
   /// Non-nil while `activeConversation` is a live roleplay scene rather than a
   /// one-shot request. Any other generation clears it, which is how a roleplay
   /// turn learns its scene was evicted instead of replying with no context.
@@ -418,6 +432,10 @@ final class GemmaRunner: NSObject {
   /// True when the engine initialised with its vision encoder. False means the
   /// model loaded text-only and anything image-based must be hidden.
   private(set) var visionAvailable = false
+
+  /// Which backend the engine actually loaded on. A silent CPU fallback is
+  /// otherwise indistinguishable from "the model is just slow".
+  private(set) var backendInfo: String?
 
   private var downloadTask: URLSessionDownloadTask?
   private var downloadSession: URLSession?
@@ -477,6 +495,7 @@ final class GemmaRunner: NSObject {
     activeSessionId = nil
     engine = nil
     visionAvailable = false
+    backendInfo = nil
     loadError = nil
     loadLock.unlock()
     if deleteFile {
@@ -515,18 +534,62 @@ final class GemmaRunner: NSObject {
     system: String,
     onChunk: (String) -> Void
   ) async throws {
+    let epoch = currentCancelEpoch()
     let gate = self.gate
     await gate.acquire()
     defer { Task { await gate.release() } }
 
+    var timedOut = false
     do {
+      if currentCancelEpoch() != epoch { return }
       let conversation = try await startConversation(system: system)
+
+      let cancelled = loadLock.withLock { () -> Bool in
+        if cancelEpoch != epoch { return true }
+        streamingConversation = conversation
+        return false
+      }
+      if cancelled { return }
+
+      // Weak: a cancelled work item stays queued until its deadline, and a strong
+      // capture would keep this session alive and block the next one.
+      let timeout = DispatchWorkItem { [weak conversation] in
+        timedOut = true
+        try? conversation?.cancel()
+      }
+      DispatchQueue.global().asyncAfter(deadline: .now() + Self.streamTimeout, execute: timeout)
+      defer {
+        timeout.cancel()
+        loadLock.withLock { streamingConversation = nil }
+      }
+
       for try await chunk in conversation.sendMessageStream(Message(prompt)) {
         onChunk(chunk.toString)
       }
     } catch {
-      throw Self.wrapGenerationError(error)
+      // A cancel surfaces as a stream error; that one was asked for.
+      if !timedOut && currentCancelEpoch() != epoch { return }
+      if !timedOut { throw Self.wrapGenerationError(error) }
     }
+    if timedOut {
+      throw NSError(domain: "DutchVocabAI", code: 21,
+                    userInfo: [NSLocalizedDescriptionKey: "generation_failed: timed out"])
+    }
+  }
+
+  /// Stops the running stream and abandons any that are still waiting to start.
+  func cancelStream() {
+    loadLock.lock()
+    cancelEpoch += 1
+    let conversation = streamingConversation
+    loadLock.unlock()
+    try? conversation?.cancel()
+  }
+
+  private func currentCancelEpoch() -> Int {
+    loadLock.lock()
+    defer { loadLock.unlock() }
+    return cancelEpoch
   }
 
   /// Generates from a prompt with an image attached.
@@ -652,7 +715,21 @@ final class GemmaRunner: NSObject {
     releasePreviousConversation()
 
     let config = ConversationConfig(systemMessage: Message(system, role: .system))
-    let conversation = try await eng.createConversation(with: config)
+    // The engine holds one session, and a just-finished or cancelled answer can
+    // take a moment to let go of it. Creation fails until then, so retry briefly.
+    var created: Conversation?
+    var attempt = 0
+    while created == nil {
+      do {
+        created = try await eng.createConversation(with: config)
+      } catch {
+        attempt += 1
+        if attempt >= 20 { throw error }
+        NSLog("[DutchVocabAI] Session still busy, retrying (\(attempt))")
+        try await Task.sleep(nanoseconds: 500_000_000)
+      }
+    }
+    let conversation = created!
 
     setActiveConversation(conversation)
 
@@ -824,23 +901,27 @@ final class GemmaRunner: NSObject {
     // The entitlements fix (withLLMEntitlements plugin) is the correct long-term
     // solution; the CPU fallback is a safety net for devices or builds where the
     // privileged entitlement has not yet been approved by Apple.
-    let backendsToTry: [Backend] = [.gpu, .cpu()]
     var lastError: Error = NSError(domain: "DutchVocabAI", code: 2,
                                    userInfo: [NSLocalizedDescriptionKey: "load_failed: no backend succeeded"])
 
-    // Vision is attempted first, then dropped entirely.
-    //
-    // The model file carries a vision encoder, but initialising it costs extra
-    // memory on every load and may simply fail on some devices. Falling back to a
-    // text-only engine keeps grammar check, roleplay and the exams working there
-    // instead of taking the whole feature set down with the camera feature.
-    for wantVision in [true, false] {
-      for backend in backendsToTry {
+    // Every GPU option is tried before any CPU one: text generation on CPU is far
+    // slower, so losing vision is a much smaller cost than losing the GPU.
+    // Vision is optional because initialising it costs extra memory and may fail
+    // on some devices; a text-only engine keeps the rest of the features working.
+    let attempts: [(backend: Backend, vision: Backend?)] = [
+      (.gpu, .gpu),
+      (.gpu, .cpu()),
+      (.gpu, nil),
+      (.cpu(), .cpu()),
+      (.cpu(), nil),
+    ]
+
+    for (backend, visionBackend) in attempts {
         do {
           let config = try EngineConfig(
             modelPath: modelFileURL.path,
             backend: backend,
-            visionBackend: wantVision ? backend : nil,
+            visionBackend: visionBackend,
             cacheDir: cachePath
           )
           let newEngine = Engine(engineConfig: config)
@@ -848,11 +929,10 @@ final class GemmaRunner: NSObject {
 
           loadLock.lock()
           self.engine = newEngine
-          self.visionAvailable = wantVision
+          self.visionAvailable = visionBackend != nil
+          self.backendInfo = "\(backend.rawValue.uppercased()), vision: \(visionBackend?.rawValue.uppercased() ?? "off")"
           loadLock.unlock()
-          if !wantVision {
-            NSLog("[DutchVocabAI] Loaded without the vision encoder — photo features are unavailable")
-          }
+          NSLog("[DutchVocabAI] Engine loaded on \(self.backendInfo ?? "?")")
           return newEngine
         } catch {
           lastError = error
@@ -864,7 +944,6 @@ final class GemmaRunner: NSObject {
                                                      withIntermediateDirectories: true)
           }
         }
-      }
     }
 
     self.loadError = lastError

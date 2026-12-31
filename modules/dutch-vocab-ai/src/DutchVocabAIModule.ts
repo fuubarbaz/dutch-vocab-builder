@@ -15,7 +15,9 @@ declare class DutchVocabAIModule extends NativeModule<DutchVocabAIModuleEvents> 
   /** Streams a plain-text answer via `onTextChunk` and also resolves to the whole of it. */
   generateTextStreamAsync(prompt: string): Promise<string>;
   translateTextsAsync(texts: string[], sourceLang: string, targetLang: string): Promise<string[]>;
-  generateSmallTalkStreamAsync(topic: string, turnCount: number): Promise<void>;
+  generateSmallTalkStreamAsync(topic: string, turnCount: number): Promise<string>;
+  /** Stops the running stream and drops any still waiting to start. */
+  cancelStream(): void;
   /** Opens a stateful roleplay scene and resolves to its session id. */
   startRoleplaySessionAsync(scenario: string, character: string, level: string): Promise<string>;
   /** Streaming variant; emits `onRoleplayChunk` with the accumulated reply. */
@@ -26,6 +28,8 @@ declare class DutchVocabAIModule extends NativeModule<DutchVocabAIModuleEvents> 
   reviewRoleplayAsync(lines: string[]): Promise<string>;
   /** True when the engine loaded with its vision encoder. False = photo features off. */
   isVisionAvailableAsync(): Promise<boolean>;
+  /** Backend the engine loaded on, e.g. "GPU, vision: GPU". Null before the first load. */
+  getBackendInfoAsync(): Promise<string | null>;
   /** Builds an A2 picture question from a photo. `imagePath` is an absolute path, no file://. */
   generatePictureTaskAsync(imagePath: string, level: string): Promise<string>;
   /** Marks a spoken answer against the photo itself. */
@@ -94,8 +98,8 @@ async function generateTextAsyncFallback(prompt: string): Promise<string> {
   return sentenceBuilderFallback(prompt);
 }
 
-async function generateSmallTalkStreamAsyncFallback(_topic: string, _turnCount: number): Promise<void> {
-  // no-op on fallback; the screen falls back to generateSmallTalkAsync
+async function generateSmallTalkStreamAsyncFallback(_topic: string, _turnCount: number): Promise<string> {
+  return '';
 }
 
 async function translateTextsAsyncFallback(texts: string[]): Promise<string[]> {
@@ -138,10 +142,12 @@ try {
     generateTextStreamAsync: async () => { throw new Error('load_error'); },
     translateTextsAsync: translateTextsAsyncFallback,
     generateSmallTalkStreamAsync: generateSmallTalkStreamAsyncFallback,
+    cancelStream: () => {},
     startRoleplaySessionAsync: startRoleplaySessionAsyncFallback,
     sendRoleplayTurnStreamAsync: roleplayUnavailableFallback,
     endRoleplaySessionAsync: endRoleplaySessionAsyncFallback,
     reviewRoleplayAsync: reviewRoleplayAsyncFallback,
+    getBackendInfoAsync: async (): Promise<string | null> => null,
     isVisionAvailableAsync: async (): Promise<boolean> => false,
     generatePictureTaskAsync: visionUnavailableFallback,
     reviewPictureAnswerAsync: visionUnavailableFallback,
