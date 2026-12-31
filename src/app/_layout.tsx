@@ -81,6 +81,7 @@ function RootLayoutNav() {
                 <Stack.Screen name="add-word" options={{ presentation: 'modal', headerShown: false }} />
                 <Stack.Screen name="import" options={{ presentation: 'modal', headerShown: false }} />
                 <Stack.Screen name="quiz" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+                <Stack.Screen name="match-game" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="vocab-practice" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="vocab-session" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="pronunciation" options={{ headerShown: false, presentation: 'fullScreenModal' }} />

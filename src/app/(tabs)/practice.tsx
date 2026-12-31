@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Mic, MessageSquare, PenTool, ChevronRight, BrainCircuit, TrafficCone } from 'lucide-react-native';
+import { Mic, MessageSquare, PenTool, ChevronRight, BrainCircuit, TrafficCone, Puzzle } from 'lucide-react-native';
 
 import Colors, { Spacing, BorderRadius, FontSize, FontWeight } from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -43,6 +43,20 @@ export default function PracticeScreen() {
           <View style={styles.listText}>
             <Text style={[styles.listTitle, { color: theme.text }]}>Traffic Signs</Text>
             <Text style={[styles.listSubtitle, { color: theme.textSecondary }]}>Dutch road sign quiz</Text>
+          </View>
+          <ChevronRight size={18} color={theme.textSecondary} />
+        </Pressable>
+
+        <Pressable
+          style={[styles.listRow, { borderBottomColor: theme.divider }]}
+          onPress={() => router.push('/match-game' as any)}
+        >
+          <View style={[styles.listIcon, { backgroundColor: '#14b8a615' }]}>
+            <Puzzle size={18} color="#14b8a6" />
+          </View>
+          <View style={styles.listText}>
+            <Text style={[styles.listTitle, { color: theme.text }]}>Match</Text>
+            <Text style={[styles.listSubtitle, { color: theme.textSecondary }]}>Flip cards, pair up words</Text>
           </View>
           <ChevronRight size={18} color={theme.textSecondary} />
         </Pressable>
