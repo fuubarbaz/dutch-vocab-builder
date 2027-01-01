@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, Pressable, ScrollView, StyleSheet, Dimensions,
+  View, Text, Pressable, ScrollView, StyleSheet, Dimensions, SafeAreaView,
 } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import Animated, {
@@ -21,6 +21,8 @@ import { Word } from '@/types';
 
 type Mode = 'free' | 'review';
 type Pairs = 6 | 8 | 10;
+// 'open' shows every word; 'memory' hides them face down.
+type Layout = 'open' | 'memory';
 
 const PAIR_OPTIONS: Pairs[] = [6, 8, 10];
 
@@ -59,6 +61,7 @@ export default function MatchGameScreen() {
   // ── Setup state ───────────────────────────────────────────────────────────
   const [category, setCategory] = useState('All Categories');
   const [mode, setMode] = useState<Mode>('free');
+  const [layout, setLayout] = useState<Layout>('open');
   const [pairCount, setPairCount] = useState<Pairs>(8);
   const [setupError, setSetupError] = useState<string | null>(null);
 
@@ -79,6 +82,18 @@ export default function MatchGameScreen() {
   const [elapsed, setElapsed] = useState(0);
   const [usedFallback, setUsedFallback] = useState(false);
 
+  // Pending flip-back / lock-in timers, cleared so one round can't leak into the next.
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clearTimers = useCallback(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  }, []);
+  useEffect(() => clearTimers, [clearTimers]);
+
+  // Cards turned over so far, and avoidable mistakes per word.
+  const seenCards = useRef(new Set<string>());
+  const mistakes = useRef<Record<string, number>>({});
+
   useEffect(() => {
     if (phase !== 'playing') return;
     const t = setInterval(() => setElapsed(e => e + 1), 1000);
@@ -94,17 +109,16 @@ export default function MatchGameScreen() {
       if (due.length >= 2) {
         pool = due;
       } else {
-        fallback = true; // nothing due — fall back to the category instead of a dead end
+        fallback = true; // too few due — fall back to the category instead of a dead end
       }
     }
 
-    // Dedupe so two cards never carry the same label — a duplicate "de bal" would
-    // make more than one pairing technically correct and confuse the game.
+    // No two words may share a card label, or a correct-looking pair gets rejected.
     const seen = new Set<string>();
     const unique = shuffled(pool).filter(w => {
-      const key = `${w.dutch.trim().toLowerCase()}|${w.english.trim().toLowerCase()}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
+      const labels = [w.dutch.trim().toLowerCase(), w.english.trim().toLowerCase()];
+      if (labels.some(l => seen.has(l))) return false;
+      labels.forEach(l => seen.add(l));
       return true;
     });
 
@@ -122,6 +136,9 @@ export default function MatchGameScreen() {
     );
 
     setSetupError(null);
+    clearTimers();
+    seenCards.current = new Set();
+    mistakes.current = {};
     setUsedFallback(fallback);
     setWords(chosen);
     setCards(newCards);
@@ -131,10 +148,17 @@ export default function MatchGameScreen() {
     setMoves(0);
     setElapsed(0);
     setPhase('playing');
-  }, [categoryPool, getDueWords, mode, pairCount]);
+  }, [categoryPool, clearTimers, getDueWords, mode, pairCount]);
 
   const onCardPress = useCallback((card: CardT) => {
     if (flipped.length === 2 || flipped.includes(card.id) || matchedIds.has(card.id)) return;
+
+    // Face up, tapping a second word in the same column just moves the selection.
+    const isDutch = (id: string) => id.endsWith('-nl');
+    if (layout === 'open' && flipped.length === 1 && isDutch(flipped[0]) === isDutch(card.id)) {
+      setFlipped([card.id]);
+      return;
+    }
 
     const next = [...flipped, card.id];
     setFlipped(next);
@@ -145,30 +169,40 @@ export default function MatchGameScreen() {
     const a = cards.find(c => c.id === aId)!;
     const b = cards.find(c => c.id === bId)!;
 
+    // Only a mistake if the right card had already been shown; a blind guess isn't.
+    const partner = cards.find(c => c.wordId === a.wordId && c.id !== a.id)!;
+    if (a.wordId !== b.wordId && (layout === 'open' || seenCards.current.has(partner.id))) {
+      mistakes.current[a.wordId] = (mistakes.current[a.wordId] ?? 0) + 1;
+    }
+    seenCards.current.add(aId).add(bId);
+
     if (a.wordId === b.wordId) {
       // Brief pause so both faces are visible before they lock in as matched.
-      setTimeout(() => {
+      timers.current.push(setTimeout(() => {
         setMatchedIds(prev => new Set(prev).add(aId).add(bId));
         setFlipped([]);
-      }, 450);
+      }, 450));
     } else {
       setMismatchIds(new Set(next));
-      setTimeout(() => {
+      timers.current.push(setTimeout(() => {
         setFlipped([]);
         setMismatchIds(new Set());
-      }, 900);
+      }, 900));
     }
-  }, [cards, flipped, matchedIds]);
+  }, [cards, flipped, layout, matchedIds]);
 
   // Completion — finalise once, and only touch SRS in Review mode.
   useEffect(() => {
     if (phase === 'playing' && words.length > 0 && matchedIds.size === words.length * 2) {
       setPhase('finished');
-      if (mode === 'review') {
-        words.forEach(w => recordReview(w.id, 3));
+      if (mode === 'review' && !usedFallback) {
+        words.forEach(w => {
+          const count = mistakes.current[w.id] ?? 0;
+          recordReview(w.id, count === 0 ? 4 : count === 1 ? 3 : 2);
+        });
       }
     }
-  }, [matchedIds, mode, phase, recordReview, words]);
+  }, [matchedIds, mode, phase, recordReview, usedFallback, words]);
 
   const minutes = Math.floor(elapsed / 60);
   const seconds = elapsed % 60;
@@ -182,21 +216,31 @@ export default function MatchGameScreen() {
     return 1;
   }, [moves, words.length]);
 
-  const backToSetup = () => setPhase('setup');
+  const backToSetup = () => {
+    clearTimers();
+    setPhase('setup');
+  };
 
   // ── Setup screen ─────────────────────────────────────────────────────────
 
   if (phase === 'setup') {
     return (
-      <View style={[styles.container, { backgroundColor: theme.background }]}>
-        <Stack.Screen options={{ title: 'Match' }} />
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={[styles.gameHeader, { borderBottomColor: theme.border }]}>
+          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityLabel="Close">
+            <X size={24} color={theme.text} />
+          </Pressable>
+        </View>
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={styles.introRow}>
             <Puzzle size={22} color={theme.primary} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.introTitle, { color: theme.text }]}>Match</Text>
               <Text style={[styles.introSub, { color: theme.textSecondary }]}>
-                Flip cards to pair each Dutch word with its English meaning.
+                {layout === 'open'
+                  ? 'Tap a Dutch word, then its English meaning.'
+                  : 'Flip two cards at a time and remember where each word is.'}
               </Text>
             </View>
           </View>
@@ -251,6 +295,28 @@ export default function MatchGameScreen() {
             </Pressable>
           </View>
 
+          <Text style={[styles.label, { color: theme.textSecondary }]}>CARDS</Text>
+          <View style={styles.chipWrap}>
+            {([['open', 'Face up'], ['memory', 'Memory (face down)']] as const).map(([value, title]) => {
+              const active = value === layout;
+              return (
+                <Pressable
+                  key={value}
+                  onPress={() => setLayout(value)}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: active ? theme.primary : theme.cardBackground,
+                      borderColor: active ? theme.primary : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.chipText, { color: active ? '#fff' : theme.text }]}>{title}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <Text style={[styles.label, { color: theme.textSecondary }]}>PAIRS</Text>
           <View style={styles.chipWrap}>
             {PAIR_OPTIONS.map(n => {
@@ -272,7 +338,10 @@ export default function MatchGameScreen() {
               );
             })}
           </View>
+        </ScrollView>
 
+        {/* Outside the scroll view so it is never below the fold. */}
+        <View style={styles.footer}>
           {setupError && (
             <Text style={[styles.errorText, { color: theme.danger }]}>{setupError}</Text>
           )}
@@ -283,8 +352,8 @@ export default function MatchGameScreen() {
           >
             <Text style={styles.startBtnText}>Start</Text>
           </Pressable>
-        </ScrollView>
-      </View>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -292,7 +361,7 @@ export default function MatchGameScreen() {
 
   if (phase === 'finished') {
     return (
-      <View style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center' }]}>
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.background, justifyContent: 'center' }]}>
         <Stack.Screen options={{ title: 'Match', headerShown: false }} />
         <View style={styles.resultsWrap}>
           <Trophy size={56} color={theme.primary} />
@@ -352,7 +421,7 @@ export default function MatchGameScreen() {
             fadeOut
           />
         )}
-      </View>
+      </SafeAreaView>
     );
   }
 
@@ -361,9 +430,25 @@ export default function MatchGameScreen() {
   const numColumns = pairCount === 6 ? 3 : 4;
   const gridGap = Spacing.sm;
   const cardSize = (SCREEN_WIDTH - Spacing.lg * 2 - gridGap * (numColumns - 1)) / numColumns;
+  const columnWidth = (SCREEN_WIDTH - Spacing.lg * 2 - gridGap) / 2;
+
+  const renderCard = (card: CardT, width: number, height: number) => (
+    <MatchCard
+      key={card.id}
+      card={card}
+      width={width}
+      height={height}
+      faceUp={layout === 'open'}
+      isSelected={flipped.includes(card.id)}
+      isMatched={matchedIds.has(card.id)}
+      shouldShake={mismatchIds.has(card.id)}
+      onPress={() => onCardPress(card)}
+      theme={theme}
+    />
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={[styles.gameHeader, { borderBottomColor: theme.border }]}>
         <Pressable onPress={backToSetup} hitSlop={8}>
@@ -378,44 +463,47 @@ export default function MatchGameScreen() {
 
       {usedFallback && (
         <Text style={[styles.fallbackNote, { color: theme.textSecondary }]}>
-          Nothing was due, so this round uses the category instead.
+          Too few words are due, so this round uses the category. Reviews aren’t recorded.
         </Text>
       )}
 
-      <View style={styles.grid}>
-        {cards.map(card => (
-          <MatchCard
-            key={card.id}
-            card={card}
-            size={cardSize}
-            isRevealed={flipped.includes(card.id)}
-            isMatched={matchedIds.has(card.id)}
-            shouldShake={mismatchIds.has(card.id)}
-            onPress={() => onCardPress(card)}
-            theme={theme}
-          />
-        ))}
-      </View>
-    </View>
+      {layout === 'open' ? (
+        // Dutch on the left, English on the right.
+        <ScrollView contentContainerStyle={styles.columns}>
+          {['-nl', '-en'].map(side => (
+            <View key={side} style={{ gap: gridGap }}>
+              {cards.filter(c => c.id.endsWith(side)).map(c => renderCard(c, columnWidth, 56))}
+            </View>
+          ))}
+        </ScrollView>
+      ) : (
+        <View style={styles.grid}>
+          {cards.map(c => renderCard(c, cardSize, cardSize))}
+        </View>
+      )}
+    </SafeAreaView>
   );
 }
 
 // ─── Card ───────────────────────────────────────────────────────────────────
 
 function MatchCard({
-  card, size, isRevealed, isMatched, shouldShake, onPress, theme,
+  card, width, height, faceUp, isSelected, isMatched, shouldShake, onPress, theme,
 }: {
   card: CardT;
-  size: number;
-  isRevealed: boolean;
+  width: number;
+  height: number;
+  faceUp: boolean;
+  isSelected: boolean;
   isMatched: boolean;
   shouldShake: boolean;
   onPress: () => void;
   theme: typeof Colors.light;
 }) {
-  const flip = useSharedValue(0);
+  const flip = useSharedValue(faceUp ? 1 : 0);
   const shakeX = useSharedValue(0);
-  const revealed = isRevealed || isMatched;
+  const revealed = faceUp || isSelected || isMatched;
+  const highlighted = faceUp && isSelected && !isMatched;
 
   useEffect(() => {
     flip.value = withTiming(revealed ? 1 : 0, { duration: 260 });
@@ -444,8 +532,12 @@ function MatchCard({
   return (
     <Pressable
       onPress={onPress}
-      disabled={revealed}
-      style={{ width: size, height: size }}
+      disabled={isMatched || (!faceUp && isSelected)}
+      // Without this a screen reader reads the face-down answer.
+      accessibilityRole="button"
+      accessibilityLabel={revealed ? card.label : 'Hidden card'}
+      accessibilityState={{ selected: highlighted }}
+      style={{ width, height }}
     >
       <Animated.View
         style={[
@@ -454,7 +546,7 @@ function MatchCard({
           { backgroundColor: theme.primary },
         ]}
       >
-        <Puzzle size={size * 0.32} color="#fff" />
+        <Puzzle size={Math.min(width, height) * 0.32} color="#fff" />
       </Animated.View>
       <Animated.View
         style={[
@@ -462,8 +554,8 @@ function MatchCard({
           backStyle,
           {
             backgroundColor: isMatched ? theme.successLight : theme.cardBackground,
-            borderColor: isMatched ? theme.success : theme.border,
-            borderWidth: isMatched ? 2 : 1,
+            borderColor: isMatched ? theme.success : highlighted ? theme.primary : theme.border,
+            borderWidth: isMatched || highlighted ? 2 : 1,
           },
         ]}
       >
@@ -516,8 +608,8 @@ const styles = StyleSheet.create({
 
   errorText: { fontSize: FontSize.footnote, textAlign: 'center' },
 
+  footer: { paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm, gap: Spacing.sm },
   startBtn: {
-    marginTop: Spacing.md,
     paddingVertical: Spacing.md,
     borderRadius: BorderRadius.md,
     alignItems: 'center',
@@ -547,6 +639,11 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: Spacing.sm,
+    padding: Spacing.lg,
+  },
+  columns: {
+    flexDirection: 'row',
     gap: Spacing.sm,
     padding: Spacing.lg,
   },
