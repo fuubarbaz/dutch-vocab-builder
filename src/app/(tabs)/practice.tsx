@@ -74,8 +74,8 @@ export default function PracticeScreen() {
             <MapPin size={18} color="#5c6bc0" />
           </View>
           <View style={styles.listText}>
-            <Text style={[styles.listTitle, { color: theme.text }]}>Op Pad · Around Town</Text>
-            <Text style={[styles.listSubtitle, { color: theme.textSecondary }]}>Explore everyday places and take the quiz</Text>
+            <Text style={[styles.listTitle, { color: theme.text }]}>Wat is dat? · What’s That?</Text>
+            <Text style={[styles.listSubtitle, { color: theme.textSecondary }]}>Tap things to learn their names</Text>
           </View>
           <ChevronRight size={18} color={theme.textSecondary} />
         </Pressable>

@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, SafeAreaView, Alert } from 'react-native';
 import { Stack, useRouter, useFocusEffect } from 'expo-router';
-import { X, Star, House, ShoppingCart, HeartPulse, Landmark, TrainFront, Plane, Dumbbell, MapPin, Stethoscope, GraduationCap, Utensils, Signpost } from 'lucide-react-native';
+import { X, Star, House, ShoppingCart, HeartPulse, Landmark, TrainFront, Plane, Dumbbell, MapPin, Stethoscope, GraduationCap, Utensils, Signpost, PersonStanding } from 'lucide-react-native';
 
 import Colors, { Spacing, BorderRadius, FontSize, FontWeight } from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -11,7 +11,7 @@ import { Best, loadBest, resetBest, starsFor } from '@/utils/placeScores';
 const ICONS: Record<string, typeof MapPin> = {
   home: House, supermarket: ShoppingCart, hospital: HeartPulse, gemeente: Landmark,
   station: TrainFront, airport: Plane, sports: Dumbbell,
-  doctor: Stethoscope, school: GraduationCap, restaurant: Utensils, street: Signpost,
+  doctor: Stethoscope, school: GraduationCap, restaurant: Utensils, street: Signpost, human: PersonStanding,
 };
 
 export default function PlacesScreen() {
@@ -23,7 +23,7 @@ export default function PlacesScreen() {
 
   const confirmReset = () => Alert.alert(
     'Reset stars?',
-    'This clears your Op Pad stars for every place. It cannot be undone.',
+    'This clears your What’s That? stars for every topic. It cannot be undone.',
     [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Reset', style: 'destructive', onPress: () => resetBest().then(() => setBest({})) },
@@ -40,13 +40,13 @@ export default function PlacesScreen() {
         <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
           <X size={24} color={theme.text} />
         </Pressable>
-        <Text style={[styles.title, { color: theme.text }]}>Op Pad · Around Town</Text>
+        <Text style={[styles.title, { color: theme.text }]}>Wat is dat? · What’s That?</Text>
         <Text style={[styles.total, { color: theme.primary }]}>★ {totalStars}/{maxStars}</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={[styles.intro, { color: theme.textSecondary }]}>
-          Visit everyday places, learn what's there, then test yourself to earn stars.
+          Pick a topic, tap things to learn their names, then test yourself to earn stars.
         </Text>
         <View style={styles.grid}>
           {PLACES.map(place => {

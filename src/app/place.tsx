@@ -9,7 +9,7 @@ import Colors, { Spacing, BorderRadius, FontSize, FontWeight } from '@/constants
 import { useColorScheme } from '@/components/useColorScheme';
 import { useSettings } from '@/context/SettingsContext';
 import { speak } from '@/utils/tts';
-import { Face, UNIT, SIZE, WALL, onLeftWall, onRightWall } from '@/components/iso';
+import { Scenery, UNIT, SIZE, WALL } from '@/components/iso';
 import { PLACES } from '@/data/places';
 import { Area, Item } from '@/data/placeTypes';
 import { saveBest, starsFor } from '@/utils/placeScores';
@@ -51,7 +51,8 @@ export default function PlaceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const place = PLACES.find(p => p.id === id) ?? PLACES[0];
 
-  const [area, setArea] = useState<Area>(place.areas[0]);
+  const [areaId, setAreaId] = useState(place.areas[0].id);
+  const area = place.areas.find(a => a.id === areaId) ?? place.areas[0];
   const [selected, setSelected] = useState<Item | null>(null);
   const [found, setFound] = useState<Set<string>>(new Set());
   const [quiz, setQuiz] = useState<Quiz | null>(null);
@@ -59,7 +60,7 @@ export default function PlaceScreen() {
   const say = (text: string) => speak(text, speechRate);
 
   const enter = (next: Area) => {
-    setArea(next);
+    setAreaId(next.id);
     setSelected(null);
     setQuiz(null);
   };
@@ -159,9 +160,7 @@ export default function PlaceScreen() {
 
       <View style={styles.room}>
         <Svg width="100%" height="100%" viewBox={VIEW_BOX}>
-          <Face points={[[0, 0, 0], [SIZE, 0, 0], [SIZE, SIZE, 0], [0, SIZE, 0]]} fill={area.floor} />
-          <Face points={onRightWall(0, SIZE, 0, WALL)} fill="#f3eee4" />
-          <Face points={onLeftWall(0, SIZE, 0, WALL)} fill="#ddd5c7" />
+          {!area.plain && <Scenery floor={area.floor} />}
           {area.items.map(i => (
             <G key={`${area.id}:${i.id}`} onPress={() => pick(i)}>{i.art}</G>
           ))}

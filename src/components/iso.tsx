@@ -28,9 +28,11 @@ export function Box({ x, y, z = 0, w, d, h, color }: {
   const side: P[] = [[X2, y, z], [X2, Y2, z], [X2, Y2, Z2], [X2, y, Z2]];
   return (
     <G>
+      {z === 0 && <Polygon points={([[x, y, 0], [X2 + 0.35, y, 0], [X2 + 0.35, Y2 + 0.35, 0], [x, Y2 + 0.35, 0]] as P[]).map(project).join(' ')} fill="#0000001c" />}
       <Face points={front} fill={shade(color, -18)} />
       <Face points={side} fill={shade(color, -36)} />
       <Face points={top} fill={color} />
+      <Polyline points={[[x, Y2, Z2], [X2, Y2, Z2], [X2, y, Z2]].map(p => project(p as P)).join(' ')} fill="none" stroke="#ffffff66" strokeWidth={1.2} />
     </G>
   );
 }
@@ -78,14 +80,6 @@ export const wallClock = (x: number, z: number) => (
   </>
 );
 
-/** A standing person: legs, coloured top and a head. */
-export const person = (x: number, y: number, top: string) => (
-  <>
-    {boxes([x, y, 0, 0.6, 0.6, 1.2, '#37474f'], [x - 0.05, y - 0.05, 1.2, 0.7, 0.7, 1.4, top])}
-    {dot(x + 0.3, y + 0.3, 3.05, 9, '#f1c27d')}
-  </>
-);
-
 export const chair = (x: number, y: number, color: string) => boxes(
   [x, y, 0, 0.15, 0.15, 0.8, '#455a64'], [x + 0.85, y, 0, 0.15, 0.15, 0.8, '#455a64'],
   [x, y + 0.85, 0, 0.15, 0.15, 0.8, '#455a64'], [x + 0.85, y + 0.85, 0, 0.15, 0.15, 0.8, '#455a64'],
@@ -126,5 +120,59 @@ export const pottedPlant = (x: number, y: number, z = 0, scale = 1) => (
     </G>
   </G>
 );
+
+// Tableware, drawn upright in screen space so the shapes stay recognisable.
+const at = (x: number, y: number, z: number) => `translate(${sx(x, y)}, ${sy(x, y, z)})`;
+
+export const wineGlass = (x: number, y: number, z: number) => (
+  <G transform={at(x, y, z)}>
+    <Ellipse cx={0} cy={0} rx={8} ry={3} fill="#e1f5fe" stroke="#546e7a" strokeWidth={1} />
+    <Path d="M 0 0 L 0 -14" stroke="#546e7a" strokeWidth={1.8} />
+    <Path d="M -9 -34 C -11 -21 -6 -14 0 -14 C 6 -14 11 -21 9 -34 Z" fill="#e1f5fe" stroke="#546e7a" strokeWidth={1.2} />
+    <Path d="M -9.4 -25 C -8 -18 -5 -15 0 -15 C 5 -15 8 -18 9.4 -25 Z" fill="#8e1b3a" />
+    <Ellipse cx={0} cy={-34} rx={9} ry={2.5} fill="none" stroke="#546e7a" strokeWidth={1} />
+  </G>
+);
+
+export const plate = (x: number, y: number, z: number) => (
+  <G transform={at(x, y, z)}>
+    <Ellipse cx={0} cy={0} rx={18} ry={10} fill="#ffffff" stroke="#546e7a" strokeWidth={1.2} />
+    <Ellipse cx={0} cy={0} rx={11} ry={6} fill="#f5f5f5" stroke="#90a4ae" strokeWidth={0.8} />
+  </G>
+);
+
+export const fork = (x: number, y: number, z: number) => (
+  <G transform={`${at(x, y, z)} rotate(35)`}>
+    <Path d="M -2 16 L -1.5 -2 Q -7 -4 -6 -16 L -4 -16 L -3.5 -7 L -2 -7 L -1.5 -16 L 1.5 -16 L 2 -7 L 3.5 -7 L 4 -16 L 6 -16 Q 7 -4 1.5 -2 L 2 16 Z"
+      fill="#cfd8dc" stroke="#37474f" strokeWidth={0.9} />
+  </G>
+);
+
+export const knife = (x: number, y: number, z: number) => (
+  <G transform={`${at(x, y, z)} rotate(35)`}>
+    <Path d="M -2 2 L -2 -18 Q 5 -14 3 2 Z" fill="#eceff1" stroke="#37474f" strokeWidth={0.9} />
+    <Path d="M -2.5 2 L 3 2 L 2.5 17 L -2 17 Z" fill="#455a64" />
+  </G>
+);
+
+/** Floor, walls, floorboards and skirting shared by every scene. */
+export function Scenery({ floor }: { floor: string }) {
+  const seam = (a: P, b: P) => <Polyline points={`${project(a)} ${project(b)}`} fill="none" stroke="#00000012" strokeWidth={1} />;
+  return (
+    <G>
+      <Face points={[[0, 0, 0], [SIZE, 0, 0], [SIZE, SIZE, 0], [0, SIZE, 0]]} fill={floor} />
+      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => (
+        <G key={i}>
+          {seam([0, i, 0], [SIZE, i, 0])}
+          {seam([(i * 3.7) % SIZE, i - 1, 0], [(i * 3.7) % SIZE, i, 0])}
+        </G>
+      ))}
+      <Face points={onRightWall(0, SIZE, 0, WALL)} fill="#f3eee4" />
+      <Face points={onLeftWall(0, SIZE, 0, WALL)} fill="#ddd5c7" />
+      <Face points={onRightWall(0, SIZE, 0, 0.3)} fill="#ffffff" />
+      <Face points={onLeftWall(0, SIZE, 0, 0.3)} fill="#eeeae2" />
+    </G>
+  );
+}
 
 export { Circle, Ellipse, G };

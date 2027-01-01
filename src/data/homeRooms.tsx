@@ -4,10 +4,9 @@ import {
   Box, Face, P, BoxSpec, sx, sy, boxes, dot, line, windowOnLeft, wallClock,
   onLeftWall, onRightWall, pottedPlant, Circle, Ellipse, G,
 } from '@/components/iso';
+import * as art from '@/components/sprites';
+import { sprite } from '@/components/sprites';
 import { Area, item } from '@/data/placeTypes';
-
-const bikeWheel = (x: number) =>
-  <Ellipse cx={sx(x, 1.2)} cy={sy(x, 1.2, 0.9)} rx={15} ry={18} fill="none" stroke="#263238" strokeWidth={3} />;
 
 export const HOME_ROOMS: Area[] = [
   {
@@ -48,9 +47,7 @@ export const HOME_ROOMS: Area[] = [
         {boxes([3.4, 0.2, 0, 2.8, 1, 0.8, '#cfa676'], [3.7, 0.5, 0.8, 2.2, 0.25, 1.6, '#37474f'])}
         <Face points={[[3.85, 0.75, 0.95], [5.75, 0.75, 0.95], [5.75, 0.75, 2.25], [3.85, 0.75, 2.25]]} fill="#4fc3f7" />
       </>),
-      item('de lamp', 'lamp', boxes(
-        [0.5, 1.4, 0, 0.6, 0.6, 0.1, '#455a64'], [0.75, 1.65, 0, 0.1, 0.1, 2.5, '#455a64'], [0.4, 1.3, 2.5, 0.8, 0.8, 0.8, '#ffe082'],
-      )),
+      item('de lamp', 'lamp', sprite(1, 1.7, 0, art.tableLamp, 1.15)),
       item('het vloerkleed', 'rug', <>
         <Face points={[[2.6, 2.6, 0], [7, 2.6, 0], [7, 6.4, 0], [2.6, 6.4, 0]]} fill="#ef9a9a" />
         <Face points={[[3, 3, 0], [6.6, 3, 0], [6.6, 6, 0], [3, 6, 0]]} fill="#e57373" />
@@ -64,10 +61,7 @@ export const HOME_ROOMS: Area[] = [
         [3.7, 5, 0, 0.2, 0.2, 0.7, '#8d6e63'], [5.4, 5, 0, 0.2, 0.2, 0.7, '#8d6e63'],
         [3.6, 3.4, 0.7, 2.1, 1.9, 0.2, '#d7a86e'],
       )),
-      item('het kopje', 'cup', <>
-        {boxes([4.5, 4.1, 0.9, 0.45, 0.45, 0.55, '#ffffff'])}
-        <Ellipse cx={sx(4.72, 4.32)} cy={sy(4.72, 4.32, 1.45)} rx={6} ry={3} fill="#6d4c41" />
-      </>),
+      item('het kopje', 'cup', sprite(4.7, 4.3, 0.9, art.cup)),
       item('de plant', 'plant', pottedPlant(8.8, 3, 0, 1.35)),
     ],
   },
@@ -90,14 +84,8 @@ export const HOME_ROOMS: Area[] = [
         <Face points={[[3.3, 0.35, 1.82], [4.9, 0.35, 1.82], [4.9, 1.45, 1.82], [3.3, 1.45, 1.82]]} fill="#263238" />
         <Ellipse cx={sx(4.5, 1)} cy={sy(4.5, 1, 1.84)} rx={7} ry={4} fill="none" stroke="#ff7043" strokeWidth={2} />
       </>),
-      item('de pan', 'pan', <>
-        {boxes([3.4, 0.5, 1.82, 0.7, 0.7, 0.5, '#ef5350'])}
-        {line([[4.1, 0.85, 2.25], [4.8, 0.85, 2.25]], '#263238', 4)}
-      </>),
-      item('de waterkoker', 'kettle', <>
-        {boxes([0.5, 0.5, 1.8, 0.5, 0.5, 0.8, '#42a5f5'])}
-        {line([[0.6, 0.75, 2.6], [0.75, 0.75, 2.95], [0.95, 0.75, 2.6]], '#263238')}
-      </>),
+      item('de pan', 'pan', sprite(3.9, 0.9, 1.82, art.pan, 0.9)),
+      item('de waterkoker', 'kettle', sprite(0.8, 0.8, 1.8, art.kettle)),
       item('de koelkast', 'fridge', <>
         {boxes([5.7, 0.2, 0, 1.4, 1.4, 3.8, '#eceff1'])}
         {line([[5.7, 1.6, 2.4], [7.1, 1.6, 2.4]], '#607d8b', 2)}
@@ -118,7 +106,7 @@ export const HOME_ROOMS: Area[] = [
         <Ellipse cx={sx(5, 6.1)} cy={sy(5, 6.1, 1.5)} rx={13} ry={7} fill="#fff" stroke="#90a4ae" />
         <Ellipse cx={sx(5, 6.1)} cy={sy(5, 6.1, 1.5)} rx={7} ry={4} fill="#eceff1" />
       </>),
-      item('het glas', 'glass', boxes([6.2, 5.5, 1.5, 0.35, 0.35, 0.7, '#81d4fa'])),
+      item('het glas', 'glass', sprite(6.4, 5.7, 1.5, art.drinkingGlass)),
     ],
   },
   {
@@ -151,23 +139,13 @@ export const HOME_ROOMS: Area[] = [
         <Face points={[[3.1, 0.15, 3.5], [3.9, 0.15, 3.5], [4.3, 0.15, 1.6], [2.7, 0.15, 1.6]]} fill="#f9a825" />
         {line([[3.5, 0.15, 3.4], [3.5, 0.15, 1.7]], '#795548', 2)}
       </>),
-      item('de fiets', 'bicycle', <>
-        {bikeWheel(2.6)}
-        {bikeWheel(5.2)}
-        {line([[2.6, 1.2, 0.9], [3.6, 1.2, 1.8], [4.6, 1.2, 1.8], [3.8, 1.2, 0.8], [2.6, 1.2, 0.9]], '#d32f2f', 3.5)}
-        {line([[3.4, 1.2, 2.2], [3.8, 1.2, 0.8]], '#d32f2f', 3.5)}
-        {line([[5.2, 1.2, 0.9], [4.5, 1.2, 2.4], [4.2, 1.2, 2.5]], '#d32f2f', 3.5)}
-        {line([[3.1, 1.2, 2.2], [3.7, 1.2, 2.2]], '#263238', 5)}
-      </>),
+      item('de fiets', 'bicycle', sprite(4, 1.3, 0, art.bicycle('#d32f2f'), 1.25)),
       item('de deurmat', 'doormat', <Face points={[[7, 0.3, 0], [9.2, 0.3, 0], [9.2, 1.8, 0], [7, 1.8, 0]]} fill="#6d4c41" />),
       item('de paraplu', 'umbrella', <>
         {boxes([9.1, 2.6, 0, 0.6, 0.6, 1, '#78909c'])}
         {line([[9.4, 2.9, 1], [9.4, 2.9, 2.6], [9.15, 2.9, 2.6]], '#1565c0', 4)}
       </>),
-      item('de schoenen', 'shoes', boxes(
-        [4, 6.5, 0, 1, 0.45, 0.35, '#5d4037'], [4, 7.2, 0, 1, 0.45, 0.35, '#5d4037'],
-        [4, 6.5, 0.35, 0.45, 0.45, 0.25, '#5d4037'], [4, 7.2, 0.35, 0.45, 0.45, 0.25, '#5d4037'],
-      )),
+      item('de schoenen', 'shoes', <>{sprite(4.4, 6.5, 0, art.shoe('#6d4c41'), 1.15)}{sprite(4.6, 7.5, 0, art.shoe('#6d4c41'), 1.15)}</>),
     ],
   },
   {
@@ -197,7 +175,7 @@ export const HOME_ROOMS: Area[] = [
       item('het kussen', 'pillow', boxes([0.75, 2.6, 0.8, 0.9, 2, 0.35, '#ffffff'])),
       item('het dekbed', 'duvet', boxes([2, 2.1, 0.8, 2.55, 3, 0.25, '#ffb74d'])),
       item('de wasmand', 'laundry basket', boxes([7.8, 3.8, 0, 1.1, 1.1, 1.4, '#d7a86e'], [8, 4, 1.4, 0.7, 0.7, 0.2, '#90caf9'])),
-      item('de pantoffels', 'slippers', boxes([2.2, 6, 0, 0.9, 0.4, 0.25, '#ec407a'], [2.2, 6.7, 0, 0.9, 0.4, 0.25, '#ec407a'])),
+      item('de pantoffels', 'slippers', <>{sprite(2.6, 6.1, 0, art.slipper('#ec407a'))}{sprite(2.6, 7, 0, art.slipper('#ec407a'))}</>),
     ],
   },
 ];
