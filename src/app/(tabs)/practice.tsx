@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable, ScrollView, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Mic, MessageSquare, PenTool, ChevronRight, BrainCircuit, TrafficCone } from 'lucide-react-native';
+import { Mic, MessageSquare, PenTool, ChevronRight, BrainCircuit, TrafficCone, Puzzle, MapPin } from 'lucide-react-native';
 
 import Colors, { Spacing, BorderRadius, FontSize, FontWeight } from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -61,6 +61,38 @@ export default function PracticeScreen() {
           <ChevronRight size={18} color={theme.textSecondary} />
         </Pressable>
 
+      </View>
+
+      {/* Games Section */}
+      <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>GAMES</Text>
+      <View style={[styles.listCard, { backgroundColor: theme.cardBackground }]}>
+        <Pressable
+          style={[styles.listRow, { borderBottomColor: theme.divider }]}
+          onPress={() => router.push('/places' as any)}
+        >
+          <View style={[styles.listIcon, { backgroundColor: '#5c6bc015' }]}>
+            <MapPin size={18} color="#5c6bc0" />
+          </View>
+          <View style={styles.listText}>
+            <Text style={[styles.listTitle, { color: theme.text }]}>Wat is dat? · What’s That?</Text>
+            <Text style={[styles.listSubtitle, { color: theme.textSecondary }]}>Tap things to learn their names</Text>
+          </View>
+          <ChevronRight size={18} color={theme.textSecondary} />
+        </Pressable>
+
+        <Pressable
+          style={styles.listRow}
+          onPress={() => router.push('/match-game' as any)}
+        >
+          <View style={[styles.listIcon, { backgroundColor: '#14b8a615' }]}>
+            <Puzzle size={18} color="#14b8a6" />
+          </View>
+          <View style={styles.listText}>
+            <Text style={[styles.listTitle, { color: theme.text }]}>Match</Text>
+            <Text style={[styles.listSubtitle, { color: theme.textSecondary }]}>Pair Dutch and English words</Text>
+          </View>
+          <ChevronRight size={18} color={theme.textSecondary} />
+        </Pressable>
       </View>
 
       {/* Pronunciation Section */}

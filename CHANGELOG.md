@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.3.0] - 2027-01-01
+
+### Added
+- **Wat is dat? · What's That?** — tap objects in everyday scenes (home, shops, public places, the street and the human body) to learn their Dutch and English names with audio. Each scene has a scored quiz, saved stars and a reset.
+- **Match** — pair Dutch and English words, face up or as a memory game, from any category or from words due for review.
+- **Games** — new section in Practice holding both.
+- **Flashcard example audio** — hear the example sentence, not only the word.
+- **Settings: AI backend** — shows whether the model is running on GPU or CPU.
+
+### Changed
+- **AI backend order** — every GPU option is now tried before falling back to CPU.
+- **Small Talk** — streaming updates are throttled, and generation can be stopped and is limited to three minutes. Stopping can take a while to take effect.
+
+### Fixed
+- Small Talk is cancelled when you leave the screen, and a second generation no longer fails while the previous session is still closing.
+
 ## [3.2.0] - 2026-09-02
 
 ### Added

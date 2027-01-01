@@ -10,7 +10,8 @@ class DutchVocabAIModule extends NativeModule<DutchVocabAIModuleEvents> {
   async generateTextStreamAsync(_prompt: string): Promise<string> {
     throw new Error('load_error');
   }
-  async generateSmallTalkStreamAsync(_topic: string, _turnCount: number): Promise<void> {
+  cancelStream(): void {}
+  async generateSmallTalkStreamAsync(_topic: string, _turnCount: number): Promise<string> {
     throw new Error('load_error');
   }
   async startRoleplaySessionAsync(_scenario: string, _character: string, _level: string): Promise<string> {
@@ -24,6 +25,9 @@ class DutchVocabAIModule extends NativeModule<DutchVocabAIModuleEvents> {
   }
   async reviewRoleplayAsync(_lines: string[]): Promise<string> {
     throw new Error('load_error');
+  }
+  async getBackendInfoAsync(): Promise<string | null> {
+    return null;
   }
   async isVisionAvailableAsync(): Promise<boolean> {
     return false;

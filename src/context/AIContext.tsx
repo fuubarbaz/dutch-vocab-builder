@@ -71,7 +71,7 @@ export interface AIContextValue {
   generate(prompt: string): Promise<string>;
   /** Streams a plain-text answer via `onTextChunk`, and resolves to the whole of it. */
   generateStream(prompt: string): Promise<string>;
-  generateSmallTalkStream(topic: string, turnCount: number): Promise<void>;
+  generateSmallTalkStream(topic: string, turnCount: number): Promise<string>;
   translateTexts(texts: string[], from: string, to: string): Promise<string[]>;
 
   // ── Roleplay (stateful — see DutchVocabAIModule.swift) ──

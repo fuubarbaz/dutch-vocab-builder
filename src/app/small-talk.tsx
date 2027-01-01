@@ -94,6 +94,8 @@ export default function SmallTalkScreen() {
   const [turnCount, setTurnCount] = useState(6);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  // The model can take a while to honour a cancel, so the tap needs its own feedback.
+  const [isStopping, setIsStopping] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [activeTurnIdx, setActiveTurnIdx] = useState<number | null>(null);
   const [showTranslations, setShowTranslations] = useState<Record<number, boolean>>({});
@@ -119,31 +121,51 @@ export default function SmallTalkScreen() {
     checkAvailability();
   }, []);
 
-  // Extracts complete turn objects from accumulated streaming JSON.
-  // Parses turn-by-turn as each closing `}` arrives so turns appear progressively.
+  // Parses the growing JSON incrementally: each call resumes where the last one
+  // stopped instead of rescanning the whole conversation.
+  const scanRef = useRef({ pos: 0, depth: 0, start: -1, turns: [] as Turn[] });
+
   const extractCompletedTurns = useCallback((text: string): Turn[] => {
-    const result: Turn[] = [];
-    let depth = 0;
-    let objStart = -1;
-    for (let i = 0; i < text.length; i++) {
-      if (text[i] === '{') {
-        if (depth === 0) objStart = i;
-        depth++;
-      } else if (text[i] === '}') {
-        depth--;
-        if (depth === 0 && objStart !== -1) {
+    const scan = scanRef.current;
+    for (; scan.pos < text.length; scan.pos++) {
+      const ch = text[scan.pos];
+      if (ch === '{') {
+        if (scan.depth === 0) scan.start = scan.pos;
+        scan.depth++;
+      } else if (ch === '}') {
+        scan.depth--;
+        if (scan.depth === 0 && scan.start !== -1) {
           try {
-            const obj = JSON.parse(text.slice(objStart, i + 1));
+            const obj = JSON.parse(text.slice(scan.start, scan.pos + 1));
             if (obj.speaker && typeof obj.dutch === 'string' && typeof obj.english === 'string') {
-              result.push(obj as Turn);
+              scan.turns.push(obj as Turn);
             }
           } catch {}
-          objStart = -1;
+          scan.start = -1;
         }
       }
     }
-    return result;
+    return scan.turns;
   }, []);
+
+  // Leaving the screen stops the model; nobody is waiting for the answer.
+  const mountedRef = useRef(true);
+  const stoppedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopTTS();
+      stopRef.current = true;
+      if (generatingRef.current) AIModule.cancelStream();
+    };
+  }, []);
+
+  const stopGenerating = () => {
+    stoppedRef.current = true;
+    setIsStopping(true);
+    AIModule.cancelStream();
+  };
 
   const generate = async () => {
     // The keyboard's return key can fire this while a run is already in flight;
@@ -161,23 +183,38 @@ export default function SmallTalkScreen() {
     generatingRef.current = true;
     setIsGenerating(true);
     seenTurnCountRef.current = 0;
+    scanRef.current = { pos: 0, depth: 0, start: -1, turns: [] };
+    stoppedRef.current = false;
+    setIsStopping(false);
 
     let subscription: ReturnType<typeof AIModule.addListener> | null = null;
 
     try {
-      subscription = AIModule.addListener('onSmallTalkChunk', ({ text, done }) => {
-        const completed = extractCompletedTurns(text);
+      let enough = false;
+      const show = (text: string) => {
+        const completed = extractCompletedTurns(text).slice(0, turnCount);
         if (completed.length > seenTurnCountRef.current) {
           seenTurnCountRef.current = completed.length;
           setTurns(completed);
         }
-        if (done && completed.length === 0) {
-          Alert.alert('Generation failed', 'Could not parse the conversation. Please try again.');
+        // The model sometimes keeps going past what was asked for.
+        if (completed.length >= turnCount && !enough) {
+          enough = true;
+          AIModule.cancelStream();
         }
-      });
+      };
 
-      await generateSmallTalkStream(t, turnCount);
+      subscription = AIModule.addListener('onSmallTalkChunk', ({ text }) => show(text));
+
+      const full = await generateSmallTalkStream(t, turnCount);
+      subscription.remove();
+      if (!mountedRef.current) return;
+      show(full);
+      if (seenTurnCountRef.current === 0 && !stoppedRef.current) {
+        Alert.alert('Generation failed', 'Could not parse the conversation. Please try again.');
+      }
     } catch (e) {
+      if (!mountedRef.current) return;
       // AIContext has already classified this and shown a toast; all that is left
       // is pointing the setup guide at the right recovery step.
       const err = e as { kind?: string; message?: string };
@@ -356,11 +393,11 @@ export default function SmallTalkScreen() {
 
           <TouchableOpacity
             style={[styles.generateBtn, { backgroundColor: topic.trim() ? theme.primary : theme.border }]}
-            onPress={generate}
-            disabled={isGenerating || !topic.trim()}
+            onPress={isGenerating ? stopGenerating : generate}
+            disabled={isStopping && isGenerating || !isGenerating && !topic.trim()}
           >
             {isGenerating
-              ? <ActivityIndicator color="#fff" size="small" />
+              ? <><ActivityIndicator color="#fff" size="small" /><Text style={styles.generateBtnText}>{isStopping ? 'Stopping…' : 'Stop'}</Text></>
               : <><RefreshCw size={16} color="#fff" /><Text style={styles.generateBtnText}>Generate</Text></>
             }
           </TouchableOpacity>

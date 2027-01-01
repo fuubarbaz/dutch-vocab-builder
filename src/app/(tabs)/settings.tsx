@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Switch, Platform, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -41,6 +42,7 @@ export default function SettingsScreen() {
   const [modelStatus, setModelStatus] = React.useState<ModelStatus>('checking');
   const [downloadProgress, setDownloadProgress] = React.useState<DownloadProgress | null>(null);
   const [modelError, setModelError] = React.useState<string | null>(null);
+  const [backendInfo, setBackendInfo] = React.useState<string | null>(null);
   const downloadSubRef = React.useRef<{ remove: () => void } | null>(null);
 
   const checkModelStatus = React.useCallback(async () => {
@@ -61,6 +63,14 @@ export default function SettingsScreen() {
     checkModelStatus();
     return () => { downloadSubRef.current?.remove(); };
   }, [checkModelStatus]);
+
+  // The engine loads lazily on the first AI request, so re-read on every visit.
+  useFocusEffect(
+    React.useCallback(() => {
+      if (isFallback) return;
+      AIModule.getBackendInfoAsync().then(setBackendInfo).catch(() => setBackendInfo(null));
+    }, []),
+  );
 
   const handleDownload = async () => {
     setModelStatus('downloading');
@@ -350,6 +360,9 @@ export default function SettingsScreen() {
                 <Text style={[styles.settingTitle, { color: theme.text }]}>Gemma 4 E2B</Text>
                 <Text style={[styles.settingDescription, { color: theme.textSecondary }]}>
                   On-device model · ~2.6 GB
+                </Text>
+                <Text style={[styles.settingDescription, { color: theme.textSecondary }]}>
+                  {backendInfo ? `Running on ${backendInfo}` : 'Use an AI feature to see GPU or CPU'}
                 </Text>
               </View>
               {/* Status badge */}

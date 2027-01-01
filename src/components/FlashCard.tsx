@@ -22,6 +22,11 @@ export default function FlashCard({ word }: FlashCardProps) {
         await speak(word.dutch, speechRate);
     };
 
+    const playExample = async (e: any) => {
+        e.stopPropagation();
+        await speak(word.exampleDutch!, speechRate);
+    };
+
     return (
         <Pressable onPress={() => setShowAnswer(!showAnswer)} style={[styles.card, { backgroundColor: theme.cardBackground, shadowColor: theme.text }]}>
             <TouchableOpacity onPress={playAudio} style={styles.audioButton} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -41,6 +46,11 @@ export default function FlashCard({ word }: FlashCardProps) {
                         <Text style={[styles.english, { color: theme.text }]}>{word.english}</Text>
                         <View style={styles.divider} />
                         <Text style={[styles.example, { color: theme.text + '99' }]}>{word.exampleDutch}</Text>
+                        {!!word.exampleDutch && (
+                            <TouchableOpacity onPress={playExample} style={styles.exampleAudio} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityRole="button" accessibilityLabel="Play example sentence">
+                                <Volume2 size={18} color={theme.primary} />
+                            </TouchableOpacity>
+                        )}
                         <Text style={[styles.exampleTranslation, { color: theme.text + '60' }]}>{word.exampleEnglish}</Text>
                     </View>
                 ) : (
@@ -112,6 +122,12 @@ const styles = StyleSheet.create({
         fontSize: 18,
         marginBottom: 8,
         textAlign: 'center',
+    },
+    exampleAudio: {
+        padding: 8,
+        marginBottom: 8,
+        backgroundColor: 'rgba(0,0,0,0.05)',
+        borderRadius: 20,
     },
     exampleTranslation: {
         fontSize: 16,
